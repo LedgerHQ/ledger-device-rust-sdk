@@ -13,7 +13,7 @@ This is a **Cargo workspace** (resolver 2) for developing Ledger hardware wallet
 
 ### Device Architecture
 
-The SDK targets **5 custom Rust targets** (not standard Rust platforms):
+The SDK targets **5 devices**, built with the built-in triples `thumbv6m-none-eabi` (Nano X) and `thumbv8m.main-none-eabi` (others) through `cargo ledger`, which passes the device settings and the `ledger_device` cfg:
 - `nanosplus` / `nanox`: Older Nano devices (buttons + small screen, use `ui` module)
 - `stax` / `flex` / `apex_p`: Newer touchscreen devices (use `nbgl` module)
 
@@ -42,16 +42,16 @@ The `ledger_secure_sdk_sys/build.rs` (~1100 lines) performs complex setup:
 ### Building
 
 ```bash
-# Standard build - requires specific nightly toolchain (see rust-toolchain.toml)
-cargo build --target nanosplus --release
+# Requires the nightly toolchain of rust-toolchain.toml and cargo-ledger 1.18.0+
+cargo ledger build nanosplus          # an app
+cargo ledger check stax               # the SDK (a library)
 
 # Using Docker (RECOMMENDED for reproducibility)
 docker run --rm -v "$(pwd):/app" ghcr.io/ledgerhq/ledger-app-builder/ledger-app-builder:latest \
-  cargo build --target stax --release
-
-# Using cargo-ledger tool (abstracts device selection)
-cargo ledger build nanosplus
+  cargo ledger build stax
 ```
+
+A plain `cargo build` lacks the device flags: the build scripts stop with an explanation.
 
 **Environment variables**:
 - `LEDGER_SDK_PATH`: Use local C SDK instead of git clone
@@ -125,18 +125,15 @@ Both handle APDU communication and NBGL events. Use `Comm::new()` and `comm.repl
 
 ### Running with Speculos Emulator
 
-Examples use [Speculos](https://github.com/LedgerHQ/speculos) for testing. The [config.toml](ledger_device_sdk/examples/config.toml) defines per-target runners:
+Examples and unit tests run in [Speculos](https://github.com/LedgerHQ/speculos):
 
 ```bash
-# Build + run via cargo (uses config.toml runner automatically)
-cargo run --example nbgl_home_and_settings --target stax --release \
-  --config ledger_device_sdk/examples/config.toml
+# Build an example (from ledger_device_sdk/), then run it
+cargo ledger build stax -- --example nbgl_home_and_settings --features io_new
+speculos --model stax ../target/stax/release/nbgl_home_and_settings
 
-# Unit tests with speculos feature
-cargo test --target nanosplus --features speculos,debug --tests
-
-# Manual speculos invocation
-speculos --model stax target/stax/release/examples/nbgl_home_and_settings
+# Unit tests: cargo ledger test uses Speculos as runner
+cargo ledger test nanosplus -- --features unit_test --tests
 ```
 
 ### Debug Feature
