@@ -120,12 +120,12 @@ via PIC-aware function pointers, and reports results through semihosting output 
 
 **Running tests**:
 ```bash
-# Unit tests — requires speculos on PATH and a device target
-cargo test --target nanosplus --features speculos,debug --tests
+# Unit tests — requires speculos on PATH; cargo ledger uses it as runner
+cargo ledger test nanosplus -- --features unit_test --tests
 
-# Run an example on Speculos (uses per-target runner from config.toml)
-cargo run --example nbgl_home_and_settings --target stax --release \
-  --config ledger_device_sdk/examples/config.toml
+# Build an example (from ledger_device_sdk/), then run it on Speculos
+cargo ledger build stax -- --example nbgl_home_and_settings --features io_new
+speculos --model stax ../target/stax/release/nbgl_home_and_settings
 ```
 
 **Key differences from standard Rust testing**:
