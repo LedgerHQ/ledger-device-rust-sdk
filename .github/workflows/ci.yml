@@ -56,9 +56,9 @@ jobs:
     steps:
       - name: Clone
         uses: actions/checkout@v6
-      - name: Check target specs and link_wrap.sh are packaged
-        # `cargo ledger setup` installs them from the published crate; catch an
-        # include/exclude dropping them here rather than at publish time.
+      - name: Check link_wrap.sh is packaged
+        # `cargo ledger setup` installs it from the published crate; catch an
+        # include/exclude dropping it here rather than at publish time.
         run: bash .github/workflows/check_sys_crate_package.sh
 
   build:

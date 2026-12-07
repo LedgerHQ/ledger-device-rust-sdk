@@ -59,17 +59,13 @@ jobs:
           rustc --version
           echo "RUSTC_VERSION=$(rustc --version)" >> "$GITHUB_ENV"
 
-      - name: Install custom targets from the checked-out ref
-        # Not `cargo ledger setup`: it downloads the target specs and link
-        # script from a fixed branch of the public repo, so fixes staged on the
-        # ref under test (e.g. a NIGHTLY_PREP_REF branch) would not be exercised.
+      - name: Install link_wrap.sh from the checked-out ref
+        # Not `cargo ledger setup`: it downloads the link script from a
+        # published release, so fixes staged on the ref under test (e.g. a
+        # NIGHTLY_PREP_REF branch) would not be exercised.
         shell: bash
         run: |
           sysroot=$(rustc --print sysroot)
-          for t in nanox nanosplus stax flex apex_p; do
-            install -D -m644 "ledger_secure_sdk_sys/devices/$t/$t.json" \
-              "$sysroot/lib/rustlib/$t/target.json"
-          done
           # link_wrap.sh must sit next to rust-lld.
           rust_lld=$(find "$sysroot" -name rust-lld -print -quit)
           if [[ -z "$rust_lld" ]]; then
@@ -77,34 +73,32 @@ jobs:
             exit 1
           fi
           install -m755 ledger_secure_sdk_sys/link_wrap.sh "$(dirname "$rust_lld")/link_wrap.sh"
-          echo "Installed custom targets into $sysroot/lib/rustlib and link_wrap.sh next to $rust_lld"
+          echo "Installed link_wrap.sh next to $rust_lld"
 
-      - name: Build SDK
+      - name: Check SDK
+        # `cargo ledger` builds on the built-in triple of the device, with its
+        # flags; it runs cargo with the toolchain under test (RUSTUP_TOOLCHAIN).
         working-directory: ledger_device_sdk
         shell: bash
-        env:
-          RUSTFLAGS: "-Zunstable-options"
         run: |
-          echo "Building SDK for ${{matrix.target}} with $(rustc --version)"
-          cargo build --target ${{ matrix.target }}
+          echo "Checking SDK for ${{matrix.target}} with $(rustc --version)"
+          cargo ledger check ${{ matrix.target }}
           if [[ "${{ matrix.target }}" == "nanosplus" || "${{ matrix.target }}" == "nanox" ]]; then
-            echo "Building SDK with nano_nbgl feature for ${{matrix.target}}"
+            echo "Checking SDK with nano_nbgl feature for ${{matrix.target}}"
             cargo clean
-            cargo build --target ${{ matrix.target }} --features nano_nbgl
-            echo "Building SDK with nano_nbgl and io_new features for ${{matrix.target}}"
+            cargo ledger check ${{ matrix.target }} -- --features nano_nbgl
+            echo "Checking SDK with nano_nbgl and io_new features for ${{matrix.target}}"
             cargo clean
-            cargo build --target ${{ matrix.target }} --features nano_nbgl,io_new
+            cargo ledger check ${{ matrix.target }} -- --features nano_nbgl,io_new
           else
-            echo "Building SDK for ${{matrix.target}} with io_new"
+            echo "Checking SDK for ${{matrix.target}} with io_new"
             cargo clean
-            cargo build --target ${{ matrix.target }} --features io_new
+            cargo ledger check ${{ matrix.target }} -- --features io_new
           fi
 
       - name: Run unit tests
         working-directory: ledger_device_sdk
-        env:
-          RUSTFLAGS: "-Zunstable-options"
-        run: cargo test --target ${{ matrix.target }} --features unit_test --tests
+        run: cargo ledger test ${{ matrix.target }} -- --features unit_test --tests
 
       - name: Record nightly version in job summary
         if: always()

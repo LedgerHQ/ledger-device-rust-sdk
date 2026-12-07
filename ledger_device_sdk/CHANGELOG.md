@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.48.0] - 2026-12-07
+
+### Removed
+- Builds with the custom target specs: the build script no longer derives the
+  `ledger_device` cfg from `target_os`, and fails with an explanation when the
+  cfg is missing. Build with `cargo ledger` 1.18.0 or later, which uses the
+  built-in triples (see "Building your app" in the README); apps must select
+  their device code with `#[cfg(ledger_device = "...")]`.
+- `.cargo/config.toml` and `examples/config.toml` runners for the custom
+  targets. Examples are built with `cargo ledger build <device> -- --example
+  <name>` and run with Speculos; unit tests run with `cargo ledger test`.
+
+### Changed
+- Uses `ledger_secure_sdk_sys` 1.20.0.
+
 ## [1.47.1] - 2026-11-30
 
 ### Fixed

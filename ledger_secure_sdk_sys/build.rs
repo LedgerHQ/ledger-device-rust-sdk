@@ -86,8 +86,8 @@ impl std::fmt::Display for DeviceName {
 /// stay device-agnostic.
 struct DeviceSpec {
     name: DeviceName,
-    /// Value of `CARGO_CFG_TARGET_OS` for this device.
-    target_os: &'static str,
+    /// Value of the `ledger_device` cfg for this device.
+    id: &'static str,
     target_triple: &'static str,
     /// Legacy per-device env var consulted when `LEDGER_SDK_PATH` is unset.
     env_fallback: &'static str,
@@ -101,7 +101,7 @@ struct DeviceSpec {
 const SPECS: &[DeviceSpec] = &[
     DeviceSpec {
         name: DeviceName::NanoX,
-        target_os: "nanox",
+        id: "nanox",
         target_triple: "thumbv6m-none-eabi",
         env_fallback: "NANOX_SDK",
         arch_lib_dir: "st33",
@@ -109,7 +109,7 @@ const SPECS: &[DeviceSpec] = &[
     },
     DeviceSpec {
         name: DeviceName::NanoSPlus,
-        target_os: "nanosplus",
+        id: "nanosplus",
         target_triple: "thumbv8m.main-none-eabi",
         env_fallback: "NANOSP_SDK",
         arch_lib_dir: "st33k1",
@@ -117,7 +117,7 @@ const SPECS: &[DeviceSpec] = &[
     },
     DeviceSpec {
         name: DeviceName::Stax,
-        target_os: "stax",
+        id: "stax",
         target_triple: "thumbv8m.main-none-eabi",
         env_fallback: "STAX_SDK",
         arch_lib_dir: "st33k1",
@@ -129,7 +129,7 @@ const SPECS: &[DeviceSpec] = &[
     },
     DeviceSpec {
         name: DeviceName::Flex,
-        target_os: "flex",
+        id: "flex",
         target_triple: "thumbv8m.main-none-eabi",
         env_fallback: "FLEX_SDK",
         arch_lib_dir: "st33k1",
@@ -141,7 +141,7 @@ const SPECS: &[DeviceSpec] = &[
     },
     DeviceSpec {
         name: DeviceName::ApexP,
-        target_os: "apex_p",
+        id: "apex_p",
         target_triple: "thumbv8m.main-none-eabi",
         env_fallback: "APEX_P_SDK",
         arch_lib_dir: "st33k1",
@@ -154,26 +154,25 @@ const SPECS: &[DeviceSpec] = &[
 ];
 
 impl DeviceSpec {
-    /// Path to `devices/<target_os>/` inside this crate.
+    /// Path to `devices/<id>/` inside this crate.
     fn config_dir(&self) -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("devices")
-            .join(self.target_os)
+            .join(self.id)
     }
 
     fn defines_file(&self) -> PathBuf {
         self.config_dir()
-            .join(format!("c_sdk_build_{}.defines", self.target_os))
+            .join(format!("c_sdk_build_{}.defines", self.id))
     }
 
     fn cflags_file(&self) -> PathBuf {
         self.config_dir()
-            .join(format!("c_sdk_build_{}.cflags", self.target_os))
+            .join(format!("c_sdk_build_{}.cflags", self.id))
     }
 
     fn linker_script(&self) -> PathBuf {
-        self.config_dir()
-            .join(format!("{}_layout.ld", self.target_os))
+        self.config_dir().join(format!("{}_layout.ld", self.id))
     }
 
     fn is_nano(&self) -> bool {
@@ -245,11 +244,8 @@ impl SDKBuilder<'_> {
     }
 
     pub fn device(&mut self) {
-        let target_os = ledger_device();
-        let spec = SPECS
-            .iter()
-            .find(|s| s.target_os == target_os)
-            .unwrap_or_else(|| panic!("Unsupported target_os: {target_os}"));
+        let device = ledger_device();
+        let spec = device_spec(&device);
 
         let c_sdk = env::var("LEDGER_SDK_PATH")
             .or_else(|_| env::var(spec.env_fallback))
@@ -633,12 +629,12 @@ impl SDKBuilder<'_> {
     }
 
     fn generate_heap_size(&self) {
-        let target_os = ledger_device();
+        let device = ledger_device();
 
         // HEAP_SIZE can be either:
         //  1. A single integer (e.g. "8192")
         //  2. A comma-separated list of target:value pairs (e.g. "nanosplus: 8192, stax: 12288")
-        //     where target matches CARGO_CFG_TARGET_OS.
+        //     where target is the device (`ledger_device` cfg).
         // If not specified, or if the current target isn't present, default to default_heap_size.
         const DEFAULT_HEAP_SIZE: u32 = 8192;
         // The ML-KEM and ML-DSA C routines need more stack than the default heap
@@ -647,7 +643,7 @@ impl SDKBuilder<'_> {
         let pq_enabled = env::var_os("CARGO_FEATURE_MLKEM").is_some()
             || env::var_os("CARGO_FEATURE_MLDSA").is_some();
         let default_heap_size = || {
-            if target_os == "nanox" && pq_enabled {
+            if device == "nanox" && pq_enabled {
                 println!(
                     "cargo:warning=ML-KEM/ML-DSA enabled on Nano X: heap size defaults to {NANOX_PQ_HEAP_SIZE}"
                 );
@@ -662,7 +658,7 @@ impl SDKBuilder<'_> {
         let heap_size_value: u32 = match trimmed.parse::<u32>() {
             Ok(v) => v, // Simple numeric form
             Err(_) => {
-                // Look for a target:value entry matching the current target_os
+                // Look for a target:value entry matching the current device
                 let mut selected: Option<u32> = None;
                 for entry in trimmed.split(',') {
                     let entry = entry.trim();
@@ -670,7 +666,7 @@ impl SDKBuilder<'_> {
                         continue;
                     }
                     if let Some((k, v_str)) = entry.split_once(':')
-                        && k.trim() == target_os
+                        && k.trim() == device
                         && let Ok(v) = v_str.trim().parse::<u32>()
                     {
                         selected = Some(v);
@@ -682,18 +678,18 @@ impl SDKBuilder<'_> {
         };
 
         // the maximum heap size is 4kb less than the total RAM size for the device
-        // (compare the SRAM size in the respective {target_os}_layout.ld files)
-        let max_heap_size = match target_os.as_str() {
+        // (compare the SRAM size in the respective {device}_layout.ld files)
+        let max_heap_size = match device.as_str() {
             "nanox" => 24 * 1024,
             "nanosplus" => 36 * 1024,
             "stax" => 32 * 1024,
             "flex" => 32 * 1024,
             "apex_p" => 36 * 1024,
-            _ => panic!("Unknown target OS '{target_os}'"),
+            _ => panic!("Unknown device '{device}'"),
         };
 
         assert!(
-            !(target_os == "nanox" && pq_enabled && heap_size_value > NANOX_PQ_HEAP_SIZE),
+            !(device == "nanox" && pq_enabled && heap_size_value > NANOX_PQ_HEAP_SIZE),
             "Invalid heap size specification '{raw}'; with ML-KEM/ML-DSA enabled, the heap must \
              not exceed {NANOX_PQ_HEAP_SIZE} on nanox"
         );
@@ -702,7 +698,7 @@ impl SDKBuilder<'_> {
             (2048..=max_heap_size).contains(&heap_size_value),
             "Invalid heap size specification '{raw}'; resolved value {heap_size_value} must be in [2048, {}] for target {}",
             max_heap_size,
-            target_os
+            device
         );
 
         let out_dir = env::var("OUT_DIR").unwrap();
@@ -728,48 +724,64 @@ impl SDKBuilder<'_> {
     }
 }
 
-/// Device being built for: the `ledger_device` cfg passed with a built-in
-/// triple, or the `target_os` of the custom target spec.
+/// Device being built for: the `ledger_device` cfg, which `cargo ledger`
+/// passes with the built-in triple of the device.
 fn ledger_device() -> String {
     if let Ok(device) = env::var("CARGO_CFG_LEDGER_DEVICE") {
         return device;
     }
     let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
-    assert!(
-        target_os != "none",
-        "building for a built-in triple without the `ledger_device` cfg \
-         (cargo ledger passes it in build.rustflags, which RUSTFLAGS or a \
-         [target.<triple>] or [target.'cfg(..)'] rustflags section replaces: \
-         unset RUSTFLAGS, and move such sections to \
-         [package.metadata.ledger.<device>] rustflags)"
+    if target_os != "none" {
+        panic!(
+            "building for target_os `{target_os}`: custom target specs are no \
+             longer supported. Build with `cargo ledger build|clippy|check|test \
+             <device>` (cargo-ledger 1.18.0 or later), which uses the built-in \
+             triples thumbv6m-none-eabi (Nano X) and thumbv8m.main-none-eabi \
+             (other devices)"
+        );
+    }
+    panic!(
+        "building without the `ledger_device` cfg (cargo ledger passes it in \
+         build.rustflags, which RUSTFLAGS or a [target.<triple>] or \
+         [target.'cfg(..)'] rustflags section replaces: unset RUSTFLAGS, and \
+         move such sections to [package.metadata.ledger.<device>] rustflags)"
     );
-    target_os
 }
 
-/// With a built-in triple, the codegen settings of the custom specs come from
-/// rustflags, which `RUSTFLAGS` or a `[target.<triple>]` rustflags section
-/// silently replaces: fail the build rather than produce an app that crashes
-/// at runtime.
-fn check_builtin_target_flags() {
+fn device_spec(device: &str) -> &'static DeviceSpec {
+    SPECS
+        .iter()
+        .find(|s| s.id == device)
+        .unwrap_or_else(|| panic!("Unsupported ledger_device: {device}"))
+}
+
+/// The codegen settings of the device come from rustflags, which `RUSTFLAGS`
+/// or a `[target.<triple>]` rustflags section silently replaces: fail the
+/// build rather than produce an app that crashes at runtime.
+fn check_target_flags() {
     let device = ledger_device();
     // Emitted even when rustflags already set it, as rustdoc gets
     // rustdocflags instead and would otherwise build without it.
     println!("cargo:rustc-cfg=ledger_device=\"{device}\"");
-    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("none") {
-        // Custom target spec: it sets everything itself.
-        return;
-    }
-    let flags = env::var("CARGO_ENCODED_RUSTFLAGS").unwrap_or_default();
-    let flags: Vec<&str> = flags.split('\x1f').collect();
+    let spec = device_spec(&device);
     let fail = |what: &str| -> ! {
         panic!(
-            "building for a built-in triple with {what} \
+            "building for {device} with {what} \
              (cargo ledger passes the right flags in build.rustflags, which \
              RUSTFLAGS or a [target.<triple>] or [target.'cfg(..)'] rustflags \
              section replaces: unset RUSTFLAGS, and move such sections to \
              [package.metadata.ledger.<device>] rustflags)"
         )
     };
+    let target = env::var("TARGET").unwrap_or_default();
+    if target != spec.target_triple {
+        fail(&format!(
+            "target `{target}` instead of `{}`",
+            spec.target_triple
+        ));
+    }
+    let flags = env::var("CARGO_ENCODED_RUSTFLAGS").unwrap_or_default();
+    let flags: Vec<&str> = flags.split('\x1f').collect();
 
     // rustc uses the last relocation model given.
     let relocation_model = flags
@@ -796,7 +808,7 @@ fn check_builtin_target_flags() {
 }
 
 fn main() {
-    check_builtin_target_flags();
+    check_target_flags();
     // Inputs that can invalidate the build. Emitted up-front so they fire
     // even if a later phase panics. `cc::Build::files(...)` already emits
     // rerun-if-changed for the SDK C files it pulls from <c_sdk>/…; we
