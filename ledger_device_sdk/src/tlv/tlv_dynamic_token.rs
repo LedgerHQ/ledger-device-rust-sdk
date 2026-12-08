@@ -35,6 +35,10 @@ const TAG_MAGNITUDE: Tag = 0x06;
 const TAG_TUID: Tag = 0x07;
 const TAG_SIGNATURE: Tag = 0x08;
 
+/// Structure type of a dynamic token descriptor. The COIN_META key also signs
+/// other structures, so any other value must be refused.
+const TYPE_DYNAMIC_TOKEN: u64 = 0x90;
+
 // Generate the tag_to_flag_u64 function using the macro
 tag_to_flag_u64!(
     TAG_STRUCTURE_TYPE,
@@ -75,6 +79,9 @@ struct DynamicTokenExtracted {
 // Handlers
 fn on_structure_type(d: &TlvData<'_>, out: &mut DynamicTokenExtracted) -> Result<bool> {
     let v: u64 = d.as_u64_be()?;
+    if v != TYPE_DYNAMIC_TOKEN {
+        return Err(TlvError::HandlerFailed);
+    }
     out.structure_type = v as u8;
     Ok(true)
 }
@@ -307,6 +314,15 @@ mod tests {
         invalid_payload[0] = 0x09; // Unknown tag
         let res = parse_dynamic_token_tlv(&invalid_payload, &mut out);
         assert_eq!(res, Err(crate::tlv::TlvError::UnknownTag));
+    }
+
+    #[test]
+    fn test_parse_dynamic_token_tlv_wrong_structure_type() {
+        let mut out = DynamicTokenOut::default();
+        let mut invalid_payload = TLV_PAYLOAD.to_vec();
+        invalid_payload[2] = 0x91; // Not a dynamic token descriptor
+        let res = parse_dynamic_token_tlv(&invalid_payload, &mut out);
+        assert_eq!(res, Err(crate::tlv::TlvError::HandlerFailed));
     }
 
     #[test]
