@@ -18,6 +18,8 @@ The SDK targets **5 devices**, built with the built-in `thumbv6m-none-eabi` (Nan
 - `nanox`, `nanosplus` — Button devices (NOT `nanosp`). Default UI is the `ui` module (BAGL); opt into NBGL with the `nano_nbgl` feature.
 - `stax`, `flex`, `apex_p` — Touchscreen devices. The `nbgl` module is mandatory.
 
+Inside `ledger_device_sdk`, gate on the capability cfgs that its `build.rs` derives from the device (`emit_capability_cfgs`) rather than on device lists: `ledger_nano`, `ledger_touch`, `ledger_nbgl` (touchscreen, or Nano with `nano_nbgl`) and `ledger_ble`. A new device is then classified once in `build.rs`. Only device-specific facts (NVM page size, Nano X Thumb-1 helpers) and the examples, which apps copy, keep `ledger_device`; apps do not get the capability cfgs.
+
 Re-export logic in `ledger_device_sdk/src/lib.rs` shows the exact `#[cfg]` matrix for `ui` vs `nbgl`.
 
 ## Build, Test, Lint

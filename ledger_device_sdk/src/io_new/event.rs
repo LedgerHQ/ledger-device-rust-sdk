@@ -1,15 +1,10 @@
 use super::{ApduError, ApduHeader, Comm};
 use crate::seph;
 
-#[cfg(any(ledger_device = "nanosplus", ledger_device = "nanox"))]
+#[cfg(ledger_nano)]
 use ledger_secure_sdk_sys::buttons::{ButtonEvent, get_button_event};
 
-#[cfg(any(
-    ledger_device = "nanox",
-    ledger_device = "stax",
-    ledger_device = "flex",
-    ledger_device = "apex_p"
-))]
+#[cfg(ledger_ble)]
 use crate::seph::ItcUxEvent;
 
 use ledger_secure_sdk_sys::*;
@@ -30,13 +25,9 @@ pub(crate) enum RawEvent {
         header: Option<ApduHeader>,
         error: ApduError,
     },
-    #[cfg(any(ledger_device = "nanosplus", ledger_device = "nanox"))]
+    #[cfg(ledger_nano)]
     Button(ButtonEvent),
-    #[cfg(any(
-        ledger_device = "stax",
-        ledger_device = "flex",
-        ledger_device = "apex_p"
-    ))]
+    #[cfg(ledger_touch)]
     Touch,
     Ticker,
     // Events for which no additional handling is required after decoding it
@@ -96,7 +87,7 @@ impl RawEvent {
         let tag = seph_buffer[0];
         match Events::from(tag) {
             // BUTTON PUSH EVENT
-            #[cfg(any(ledger_device = "nanosplus", ledger_device = "nanox"))]
+            #[cfg(ledger_nano)]
             Events::ButtonPushEvent => {
                 #[cfg(feature = "nano_nbgl")]
                 unsafe {
@@ -110,11 +101,7 @@ impl RawEvent {
             }
 
             // SCREEN TOUCH EVENT
-            #[cfg(any(
-                ledger_device = "stax",
-                ledger_device = "flex",
-                ledger_device = "apex_p"
-            ))]
+            #[cfg(ledger_touch)]
             Events::ScreenTouchEvent => unsafe {
                 ux_process_finger_event(seph_buffer.as_ptr() as *mut u8); // the cast to mutable can be removed on more recent SDKs
                 return RawEvent::Touch;
@@ -122,12 +109,7 @@ impl RawEvent {
 
             // TICKER EVENT
             Events::TickerEvent => {
-                #[cfg(any(
-                    ledger_device = "stax",
-                    ledger_device = "flex",
-                    ledger_device = "apex_p",
-                    feature = "nano_nbgl"
-                ))]
+                #[cfg(ledger_nbgl)]
                 unsafe {
                     ux_process_ticker_event();
                 }
@@ -137,12 +119,7 @@ impl RawEvent {
             // ITC EVENT
             seph::Events::ItcEvent => {
                 let _len = u16::from_be_bytes([seph_buffer[1], seph_buffer[2]]) as usize;
-                #[cfg(any(
-                    ledger_device = "nanox",
-                    ledger_device = "stax",
-                    ledger_device = "flex",
-                    ledger_device = "apex_p"
-                ))]
+                #[cfg(ledger_ble)]
                 match ItcUxEvent::from(seph_buffer[3]) {
                     seph::ItcUxEvent::AskBlePairing => unsafe {
                         G_ux_params.ux_id = BOLOS_UX_ASYNCHMODAL_PAIRING_REQUEST;
@@ -166,12 +143,7 @@ impl RawEvent {
                     },
 
                     seph::ItcUxEvent::Redisplay => {
-                        #[cfg(any(
-                            ledger_device = "stax",
-                            ledger_device = "flex",
-                            ledger_device = "apex_p",
-                            feature = "nano_nbgl"
-                        ))]
+                        #[cfg(ledger_nbgl)]
                         unsafe {
                             nbgl_objAllowDrawing(true);
                             nbgl_screenRedraw();
@@ -184,16 +156,11 @@ impl RawEvent {
             }
             // DEFAULT EVENT
             _ => {
-                #[cfg(any(
-                    ledger_device = "stax",
-                    ledger_device = "flex",
-                    ledger_device = "apex_p",
-                    feature = "nano_nbgl"
-                ))]
+                #[cfg(ledger_nbgl)]
                 unsafe {
                     ux_process_default_event();
                 }
-                #[cfg(any(ledger_device = "nanox", ledger_device = "nanosplus"))]
+                #[cfg(ledger_nano)]
                 if !cfg!(feature = "nano_nbgl") {
                     crate::uxapp::UxEvent::Event.request();
                 }
