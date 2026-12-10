@@ -92,12 +92,7 @@ pub type ApduBufferT = apdu_buffer_s;
 pub fn handle_event(_apdu_buffer: &mut [u8], spi_buffer: &[u8]) {
     let _len = u16::from_be_bytes([spi_buffer[1], spi_buffer[2]]);
     if let Events::TickerEvent = Events::from(spi_buffer[0]) {
-        #[cfg(any(
-            ledger_device = "apex_p",
-            ledger_device = "stax",
-            ledger_device = "flex",
-            feature = "nano_nbgl"
-        ))]
+        #[cfg(ledger_nbgl)]
         unsafe {
             ux_process_ticker_event();
         }

@@ -475,11 +475,43 @@ fn ledger_device() -> String {
     );
 }
 
+/// Capabilities of the device, as cfgs for the code of this crate, so that a
+/// new device is classified here instead of being added to every
+/// `ledger_device` list:
+/// - `ledger_nano`: button devices (Nano X, Nano S Plus).
+/// - `ledger_touch`: touchscreen devices.
+/// - `ledger_nbgl`: the NBGL graphics stack is used, which touchscreen devices
+///   always do, and Nano devices with the `nano_nbgl` feature.
+/// - `ledger_ble`: Bluetooth devices.
+///
+/// Apps do not get them: they keep using `ledger_device`.
+fn emit_capability_cfgs(device: &str) {
+    let (touch, ble) = match device {
+        "nanox" => (false, true),
+        "nanosplus" => (false, false),
+        "stax" | "flex" | "apex_p" => (true, true),
+        other => panic!("Unsupported device: {other:?}"),
+    };
+    let nbgl = touch || env::var_os("CARGO_FEATURE_NANO_NBGL").is_some();
+    for (cfg, enabled) in [
+        ("ledger_nano", !touch),
+        ("ledger_touch", touch),
+        ("ledger_nbgl", nbgl),
+        ("ledger_ble", ble),
+    ] {
+        println!("cargo::rustc-check-cfg=cfg({cfg})");
+        if enabled {
+            println!("cargo::rustc-cfg={cfg}");
+        }
+    }
+}
+
 fn main() {
     println!("cargo:rerun-if-changed=Cargo.toml");
     // The `ledger_device` cfg. Emitted even when rustflags already set it, as
     // rustdoc gets rustdocflags instead and would otherwise build without it.
     println!("cargo:rustc-cfg=ledger_device=\"{}\"", ledger_device());
+    emit_capability_cfgs(&ledger_device());
     // App selection and C SDK location (see `select_app_package` and
     // `resolve_c_sdk_path`). Variant features need no directive: Cargo reruns
     // the build script when the crate's features change.

@@ -2,7 +2,7 @@
 // with io_new. This can be removed once the migration to io_new is completed.
 #![cfg_attr(feature = "io_new", allow(dead_code))]
 
-#[cfg(any(ledger_device = "nanosplus", ledger_device = "nanox"))]
+#[cfg(ledger_nano)]
 use ledger_secure_sdk_sys::buttons::{ButtonEvent, ButtonsState, get_button_event};
 use ledger_secure_sdk_sys::seph as sys_seph;
 use ledger_secure_sdk_sys::*;
@@ -10,23 +10,13 @@ use ledger_secure_sdk_sys::*;
 use crate::io_callbacks::nbgl_register_callbacks;
 use crate::seph;
 
-#[cfg(any(
-    ledger_device = "nanox",
-    ledger_device = "stax",
-    ledger_device = "flex",
-    ledger_device = "apex_p"
-))]
+#[cfg(ledger_ble)]
 use crate::seph::ItcUxEvent;
 
 use core::convert::{Infallible, TryFrom};
 use core::ops::{Index, IndexMut};
 
-#[cfg(any(
-    ledger_device = "nanox",
-    ledger_device = "stax",
-    ledger_device = "flex",
-    ledger_device = "apex_p"
-))]
+#[cfg(ledger_ble)]
 unsafe extern "C" {
     pub unsafe static mut G_ux_params: bolos_ux_params_t;
 }
@@ -164,13 +154,9 @@ pub enum Event<T> {
     /// APDU event
     Command(T),
     /// Button press or release event
-    #[cfg(any(ledger_device = "nanosplus", ledger_device = "nanox"))]
+    #[cfg(ledger_nano)]
     Button(ButtonEvent),
-    #[cfg(any(
-        ledger_device = "stax",
-        ledger_device = "flex",
-        ledger_device = "apex_p"
-    ))]
+    #[cfg(ledger_touch)]
     TouchEvent,
     /// Ticker
     Ticker,
@@ -254,7 +240,7 @@ pub struct Comm {
     pub rx: usize,
     pub tx: usize,
     pub event_pending: bool,
-    #[cfg(any(ledger_device = "nanosplus", ledger_device = "nanox"))]
+    #[cfg(ledger_nano)]
     buttons: ButtonsState,
     /// Expected value for the APDU CLA byte.
     /// If defined, [`Comm`] will automatically reply with [`StatusWords::BadCla`] when an APDU
@@ -318,7 +304,7 @@ impl Comm {
             rx: 0,
             tx: 0,
             event_pending: false,
-            #[cfg(any(ledger_device = "nanosplus", ledger_device = "nanox"))]
+            #[cfg(ledger_nano)]
             buttons: ButtonsState::new(),
             expected_cla: None,
             apdu_type: seph::PacketTypes::PacketTypeNone as u8,
@@ -388,12 +374,7 @@ impl Comm {
     // This is private. Users should call reply to set the status word and
     // transmit the response.
     fn apdu_send(&mut self) {
-        #[cfg(any(
-            ledger_device = "stax",
-            ledger_device = "flex",
-            ledger_device = "apex_p",
-            feature = "nano_nbgl"
-        ))]
+        #[cfg(ledger_nbgl)]
         if !self.skip_rx_on_send {
             let mut buffer: [u8; 273] = [0; 273];
             let status = sys_seph::io_rx(&mut buffer, false);
@@ -685,7 +666,7 @@ impl Comm {
 
         match seph::Events::from(tag) {
             // BUTTON PUSH EVENT
-            #[cfg(any(ledger_device = "nanosplus", ledger_device = "nanox"))]
+            #[cfg(ledger_nano)]
             seph::Events::ButtonPushEvent => {
                 #[cfg(feature = "nano_nbgl")]
                 unsafe {
@@ -698,11 +679,7 @@ impl Comm {
             }
 
             // SCREEN TOUCH EVENT
-            #[cfg(any(
-                ledger_device = "stax",
-                ledger_device = "flex",
-                ledger_device = "apex_p"
-            ))]
+            #[cfg(ledger_touch)]
             seph::Events::ScreenTouchEvent => unsafe {
                 ux_process_finger_event(seph_buffer.as_mut_ptr());
                 return Some(Event::TouchEvent);
@@ -710,12 +687,7 @@ impl Comm {
 
             // TICKER EVENT
             seph::Events::TickerEvent => {
-                #[cfg(any(
-                    ledger_device = "stax",
-                    ledger_device = "flex",
-                    ledger_device = "apex_p",
-                    feature = "nano_nbgl"
-                ))]
+                #[cfg(ledger_nbgl)]
                 unsafe {
                     ux_process_ticker_event();
                 }
@@ -724,12 +696,7 @@ impl Comm {
 
             // ITC EVENT
             seph::Events::ItcEvent => {
-                #[cfg(any(
-                    ledger_device = "nanox",
-                    ledger_device = "stax",
-                    ledger_device = "flex",
-                    ledger_device = "apex_p"
-                ))]
+                #[cfg(ledger_ble)]
                 match ItcUxEvent::from(seph_buffer[3]) {
                     seph::ItcUxEvent::AskBlePairing => unsafe {
                         G_ux_params.ux_id = BOLOS_UX_ASYNCHMODAL_PAIRING_REQUEST;
@@ -753,12 +720,7 @@ impl Comm {
                     },
 
                     seph::ItcUxEvent::Redisplay => {
-                        #[cfg(any(
-                            ledger_device = "stax",
-                            ledger_device = "flex",
-                            ledger_device = "apex_p",
-                            feature = "nano_nbgl"
-                        ))]
+                        #[cfg(ledger_nbgl)]
                         unsafe {
                             nbgl_objAllowDrawing(true);
                             nbgl_screenRedraw();
@@ -773,16 +735,11 @@ impl Comm {
 
             // DEFAULT EVENT
             _ => {
-                #[cfg(any(
-                    ledger_device = "stax",
-                    ledger_device = "flex",
-                    ledger_device = "apex_p",
-                    feature = "nano_nbgl"
-                ))]
+                #[cfg(ledger_nbgl)]
                 unsafe {
                     ux_process_default_event();
                 }
-                #[cfg(any(ledger_device = "nanox", ledger_device = "nanosplus"))]
+                #[cfg(ledger_nano)]
                 if !cfg!(feature = "nano_nbgl") {
                     crate::uxapp::UxEvent::Event.request();
                 }
