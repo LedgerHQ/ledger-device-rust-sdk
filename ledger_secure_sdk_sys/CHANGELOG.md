@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.20.1] - 2026-12-09
+
+### Fixed
+- The C SDK is built with `HAVE_SNPRINTF_FORMAT_LL`, as the C SDK does by
+  default: `snprintf` supports the `ll` length modifier (`%llu`, `%lld`...).
+- The `--sysroot` value of the per-device cflags no longer has quotes: `cc`
+  passes each flag to clang without a shell, so they were part of the path.
+
+### Removed
+- The `WEBUSB_URL` and `WEBUSB_URL_SIZE_B` defines, which the C SDK no longer
+  uses.
+
 ## [1.20.0] - 2026-12-07
 
 ### Removed

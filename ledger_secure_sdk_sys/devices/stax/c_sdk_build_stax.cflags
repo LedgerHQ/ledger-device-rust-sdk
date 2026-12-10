@@ -1,4 +1,4 @@
---sysroot="/usr/lib/arm-none-eabi"
+--sysroot=/usr/lib/arm-none-eabi
 -Oz
 -g0
 -fomit-frame-pointer
