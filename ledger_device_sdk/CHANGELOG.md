@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.48.3] - 2026-12-10
+
+### Changed
+- The SDK's own code is selected with capability cfgs set by its build script
+  (`ledger_nano`, `ledger_touch`, `ledger_nbgl`, `ledger_ble`) instead of lists
+  of devices. Nothing changes for apps, which keep using `ledger_device`, and
+  the binaries are the same.
+
 ## [1.48.2] - 2026-12-09
 
 ### Changed
