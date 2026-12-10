@@ -44,17 +44,9 @@ pub mod seph;
 pub mod testing;
 pub mod tlv;
 
-#[cfg(any(
-    ledger_device = "stax",
-    ledger_device = "flex",
-    ledger_device = "apex_p",
-    feature = "nano_nbgl"
-))]
+#[cfg(ledger_nbgl)]
 pub mod nbgl;
-#[cfg(all(
-    any(ledger_device = "nanosplus", ledger_device = "nanox"),
-    not(feature = "nano_nbgl")
-))]
+#[cfg(not(ledger_nbgl))]
 pub mod ui;
 
 pub mod uxapp;
@@ -179,13 +171,7 @@ fn nvm_data_len() -> usize {
 /// Whether the `size` bytes at `ptr` lie in the data area of `.nvm_data`, at
 /// the address the app runs it from: where [`NVMData::get_ref`] and
 /// [`NVMData::get_mut`] point.
-#[cfg(any(
-    ledger_device = "stax",
-    ledger_device = "flex",
-    ledger_device = "apex_p",
-    feature = "nano_nbgl",
-    test
-))]
+#[cfg(any(ledger_nbgl, test))]
 pub(crate) fn in_nvm_data(ptr: *const u8, size: usize) -> bool {
     // SAFETY: only translates the address of the section start, as `get_addr`
     // does.

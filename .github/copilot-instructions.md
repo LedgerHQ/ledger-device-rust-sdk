@@ -66,12 +66,14 @@ A plain `cargo build` lacks the device flags: the build scripts stop with an exp
 
 Example from [lib.rs](ledger_device_sdk/src/lib.rs):
 ```rust
-#[cfg(any(ledger_device = "stax", ledger_device = "flex", ledger_device = "apex_p"))]
+#[cfg(ledger_nbgl)]
 pub mod nbgl;
 
-#[cfg(all(any(ledger_device = "nanosplus", ledger_device = "nanox"), not(feature = "nano_nbgl")))]
+#[cfg(not(ledger_nbgl))]
 pub mod ui;
 ```
+
+Inside `ledger_device_sdk`, use the capability cfgs set by its `build.rs` (`ledger_nano`, `ledger_touch`, `ledger_nbgl`, `ledger_ble`) instead of `ledger_device` lists. Apps and the examples use `ledger_device`.
 
 ### 2. No Standard Library (`#![no_std]`)
 
