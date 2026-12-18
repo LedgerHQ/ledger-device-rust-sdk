@@ -25,6 +25,24 @@ impl fmt::Display for RngError {
 
 impl core::error::Error for RngError {}
 
+/// Fills `out` through `fill` (the RNG syscall, or a fake in tests), which
+/// receives the destination pointer and length and returns a C SDK status.
+///
+/// On failure the whole of `out` is zeroized, whatever `fill` wrote to it,
+/// and the status is returned unchanged.
+#[inline]
+fn try_fill_with(
+    out: &mut [u8],
+    fill: impl FnOnce(*mut c_void, usize) -> cx_err_t,
+) -> Result<(), RngError> {
+    let res = fill(out.as_mut_ptr() as *mut c_void, out.len());
+    if res != CX_OK {
+        out.zeroize();
+        return Err(RngError(res));
+    }
+    Ok(())
+}
+
 /// Fills a byte array with random bytes, reporting RNG failures.
 ///
 /// On failure `out` is zeroized and the C SDK error code is returned.
@@ -34,14 +52,9 @@ impl core::error::Error for RngError {}
 /// * `out` - Destination array.
 #[inline]
 pub fn try_rand_bytes(out: &mut [u8]) -> Result<(), RngError> {
-    let res = unsafe {
-        ledger_secure_sdk_sys::cx_get_random_bytes(out.as_mut_ptr() as *mut c_void, out.len())
-    };
-    if res != CX_OK {
-        out.zeroize();
-        return Err(RngError(res));
-    }
-    Ok(())
+    try_fill_with(out, |p, n| unsafe {
+        ledger_secure_sdk_sys::cx_get_random_bytes(p, n)
+    })
 }
 
 /// Fills a byte array with random bytes.
@@ -184,5 +197,31 @@ mod tests {
         let mut rng = UnwrapErr(LedgerRng);
         let x = [rng.next_u64(), rng.next_u64()];
         assert_eq!(x != [0, 0], true);
+    }
+
+    #[test]
+    fn try_rng_failure_zeroizes() {
+        use ledger_secure_sdk_sys::CX_INTERNAL_ERROR;
+
+        // Both halves are nonzero when the error is returned: the first holds
+        // the partial write, the second the caller's previous contents.
+        let mut b = [0xAAu8; 16];
+        let res = try_fill_with(&mut b, |p, n| {
+            unsafe { core::ptr::write_bytes(p as *mut u8, 0x55, n / 2) };
+            CX_INTERNAL_ERROR
+        });
+        assert_eq!(res, Err(RngError(CX_INTERNAL_ERROR)));
+        assert_eq!(b, [0u8; 16]);
+    }
+
+    #[test]
+    fn try_rng_success_keeps_bytes() {
+        let mut b = [0xAAu8; 16];
+        let res = try_fill_with(&mut b, |p, n| {
+            unsafe { core::ptr::write_bytes(p as *mut u8, 0x55, n) };
+            CX_OK
+        });
+        assert_eq!(res, Ok(()));
+        assert_eq!(b, [0x55u8; 16]);
     }
 }
