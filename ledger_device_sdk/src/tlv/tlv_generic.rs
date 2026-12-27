@@ -206,28 +206,17 @@ mod tlv_core {
             self.value
         }
         /// Get the value as a big-endian u64
+        ///
+        /// Any length from 1 to 8 bytes is accepted, as in the C SDK
+        /// (`get_uint64_t_from_tlv_data`).
         pub fn as_u64_be(&self) -> Result<u64> {
-            match self.value.len() {
-                1 => Ok(self.value[0] as u64),
-                2 => Ok(u16::from_be_bytes([self.value[0], self.value[1]]) as u64),
-                4 => Ok(u32::from_be_bytes([
-                    self.value[0],
-                    self.value[1],
-                    self.value[2],
-                    self.value[3],
-                ]) as u64),
-                8 => Ok(u64::from_be_bytes([
-                    self.value[0],
-                    self.value[1],
-                    self.value[2],
-                    self.value[3],
-                    self.value[4],
-                    self.value[5],
-                    self.value[6],
-                    self.value[7],
-                ])),
-                _ => Err(TlvError::LengthOverflow),
+            if self.value.is_empty() || self.value.len() > core::mem::size_of::<u64>() {
+                return Err(TlvError::LengthOverflow);
             }
+            Ok(self
+                .value
+                .iter()
+                .fold(0u64, |acc, &b| (acc << 8) | u64::from(b)))
         }
         /// Get the value as a boolean
         pub fn as_bool(&self) -> Result<bool> {
@@ -272,3 +261,47 @@ mod tlv_core {
 }
 #[doc(inline)]
 pub use tlv_core::*;
+
+#[cfg(test)]
+mod tests {
+    use super::{TlvData, TlvError};
+    use crate::assert_eq_err as assert_eq;
+    use crate::testing::TestType;
+    use testmacro::test_item as test;
+
+    fn as_u64(value: &[u8]) -> Result<u64, TlvError> {
+        TlvData {
+            tag: 0x23,
+            value,
+            raw: value,
+        }
+        .as_u64_be()
+    }
+
+    #[test]
+    fn as_u64_be_accepts_one_to_eight_bytes() {
+        let bytes = [0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08];
+        let expected = [
+            0x01,
+            0x0102,
+            0x010203,
+            0x01020304,
+            0x0102030405,
+            0x010203040506,
+            0x01020304050607,
+            0x0102030405060708,
+        ];
+        for (i, &want) in expected.iter().enumerate() {
+            assert_eq!(as_u64(&bytes[..i + 1]), Ok(want));
+        }
+        // Sepolia chain ID, 11155111, needs three bytes
+        assert_eq!(as_u64(&[0xaa, 0x36, 0xa7]), Ok(11155111));
+        assert_eq!(as_u64(&[0xff; 8]), Ok(u64::MAX));
+    }
+
+    #[test]
+    fn as_u64_be_rejects_other_lengths() {
+        assert_eq!(as_u64(&[]), Err(TlvError::LengthOverflow));
+        assert_eq!(as_u64(&[0; 9]), Err(TlvError::LengthOverflow));
+    }
+}
