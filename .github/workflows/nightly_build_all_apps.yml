@@ -142,10 +142,10 @@ jobs:
           echo "Resulting [patch.crates-io] section:"
           grep -n -A3 '\[patch\.crates-io\]' "$manifest" || true
 
-      - name: Install custom targets
-        # Target specs and link script must match the SDK being built: the prep
-        # checkout when one is set, otherwise master (which tracks the published
-        # releases the apps resolve to).
+      - name: Install link_wrap.sh
+        # The link script must match the SDK being built: the prep checkout
+        # when one is set, otherwise the latest published release (which the
+        # apps resolve to).
         shell: bash
         run: |
           if [[ -z "$RUST_SDK_REF" ]]; then
@@ -154,10 +154,6 @@ jobs:
           fi
           sys_crate=/tmp/rust-sdk/ledger_secure_sdk_sys
           sysroot=$(rustc --print sysroot)
-          for t in nanox nanosplus stax flex apex_p; do
-            install -D -m644 "$sys_crate/devices/$t/$t.json" \
-              "$sysroot/lib/rustlib/$t/target.json"
-          done
           # link_wrap.sh must sit next to rust-lld.
           rust_lld=$(find "$sysroot" -name rust-lld -print -quit)
           if [[ -z "$rust_lld" ]]; then
@@ -165,12 +161,11 @@ jobs:
             exit 1
           fi
           install -m755 "$sys_crate/link_wrap.sh" "$(dirname "$rust_lld")/link_wrap.sh"
-          echo "Installed custom targets from $RUST_SDK_REF into $sysroot/lib/rustlib"
+          echo "Installed link_wrap.sh from $RUST_SDK_REF next to $rust_lld"
 
       - name: Build
         shell: bash
         env:
-          RUSTFLAGS: "-Zunstable-options"
           APP_NAME: ${{ matrix.app-name }}
           DEVICE: ${{ matrix.device }}
         run: |

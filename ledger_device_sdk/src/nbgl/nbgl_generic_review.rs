@@ -4,71 +4,51 @@ use super::*;
 ///
 /// The available variants differ by device family:
 ///
-/// **Stax / Flex / Apex P:**
+/// **Touchscreen devices:**
 /// - [`LargeCaseInfo`](CenteredInfoStyle::LargeCaseInfo) — large-case text.
 /// - [`LargeCaseBoldInfo`](CenteredInfoStyle::LargeCaseBoldInfo) — large-case bold text.
 /// - [`NormalInfo`](CenteredInfoStyle::NormalInfo) — normal (default) text.
 /// - [`PluginInfo`](CenteredInfoStyle::PluginInfo) — plugin-oriented layout.
 ///
-/// **Nano S+ / Nano X:**
+/// **Nano devices:**
 /// - [`RegularInfo`](CenteredInfoStyle::RegularInfo) — regular text.
 /// - [`BoldText1Info`](CenteredInfoStyle::BoldText1Info) — bold primary text.
 /// - [`ButtonInfo`](CenteredInfoStyle::ButtonInfo) — button-style text.
 #[derive(Copy, Clone)]
 pub enum CenteredInfoStyle {
-    /// Large-case text style (Stax / Flex / Apex P only).
-    #[cfg(any(
-        ledger_device = "stax",
-        ledger_device = "flex",
-        ledger_device = "apex_p"
-    ))]
+    /// Large-case text style (touchscreen devices only).
+    #[cfg(ledger_touch)]
     LargeCaseInfo = 0,
-    /// Large-case bold text style (Stax / Flex / Apex P only).
-    #[cfg(any(
-        ledger_device = "stax",
-        ledger_device = "flex",
-        ledger_device = "apex_p"
-    ))]
+    /// Large-case bold text style (touchscreen devices only).
+    #[cfg(ledger_touch)]
     LargeCaseBoldInfo,
-    /// Normal text style (Stax / Flex / Apex P only).
-    #[cfg(any(
-        ledger_device = "stax",
-        ledger_device = "flex",
-        ledger_device = "apex_p"
-    ))]
+    /// Normal text style (touchscreen devices only).
+    #[cfg(ledger_touch)]
     NormalInfo,
-    /// Plugin-oriented layout style (Stax / Flex / Apex P only).
-    #[cfg(any(
-        ledger_device = "stax",
-        ledger_device = "flex",
-        ledger_device = "apex_p"
-    ))]
+    /// Plugin-oriented layout style (touchscreen devices only).
+    #[cfg(ledger_touch)]
     PluginInfo,
-    /// Regular text style (Nano S+ / Nano X only).
-    #[cfg(any(ledger_device = "nanosplus", ledger_device = "nanox"))]
+    /// Regular text style (Nano devices only).
+    #[cfg(ledger_nano)]
     RegularInfo = 0,
-    /// Bold primary text style (Nano S+ / Nano X only).
-    #[cfg(any(ledger_device = "nanosplus", ledger_device = "nanox"))]
+    /// Bold primary text style (Nano devices only).
+    #[cfg(ledger_nano)]
     BoldText1Info,
-    /// Button-style text (Nano S+ / Nano X only).
-    #[cfg(any(ledger_device = "nanosplus", ledger_device = "nanox"))]
+    /// Button-style text (Nano devices only).
+    #[cfg(ledger_nano)]
     ButtonInfo,
 }
 
 impl From<CenteredInfoStyle> for nbgl_contentCenteredInfoStyle_t {
     fn from(style: CenteredInfoStyle) -> nbgl_contentCenteredInfoStyle_t {
-        #[cfg(any(
-            ledger_device = "stax",
-            ledger_device = "flex",
-            ledger_device = "apex_p"
-        ))]
+        #[cfg(ledger_touch)]
         match style {
             CenteredInfoStyle::LargeCaseInfo => LARGE_CASE_INFO,
             CenteredInfoStyle::LargeCaseBoldInfo => LARGE_CASE_BOLD_INFO,
             CenteredInfoStyle::NormalInfo => NORMAL_INFO,
             CenteredInfoStyle::PluginInfo => PLUGIN_INFO,
         }
-        #[cfg(any(ledger_device = "nanosplus", ledger_device = "nanox"))]
+        #[cfg(ledger_nano)]
         match style {
             CenteredInfoStyle::RegularInfo => REGULAR_INFO,
             CenteredInfoStyle::BoldText1Info => BOLD_TEXT1_INFO,
@@ -79,30 +59,22 @@ impl From<CenteredInfoStyle> for nbgl_contentCenteredInfoStyle_t {
 
 /// A centered information screen for use with [`NbglGenericReview`].
 ///
-/// Displays up to two (Nano) or three (Stax/Flex/Apex P) lines of text
+/// Displays up to two (Nano) or three (touchscreen devices) lines of text
 /// with an optional icon, positioned either at the top of the page or
 /// vertically centered. The visual appearance is controlled by a
 /// [`CenteredInfoStyle`].
 ///
-/// On Stax / Flex / Apex P an additional `offset_y` parameter allows
+/// On touchscreen devices an additional `offset_y` parameter allows
 /// fine-tuning the vertical position of the content.
 pub struct CenteredInfo {
     text1: CString,
     text2: CString,
-    #[cfg(any(
-        ledger_device = "stax",
-        ledger_device = "flex",
-        ledger_device = "apex_p"
-    ))]
+    #[cfg(ledger_touch)]
     text3: CString,
     icon: Option<nbgl_icon_details_t>,
     on_top: bool,
     style: CenteredInfoStyle,
-    #[cfg(any(
-        ledger_device = "stax",
-        ledger_device = "flex",
-        ledger_device = "apex_p"
-    ))]
+    #[cfg(ledger_touch)]
     offset_y: i16,
 }
 
@@ -113,49 +85,31 @@ impl CenteredInfo {
     ///
     /// * `text1` — Primary text line.
     /// * `text2` — Secondary text line.
-    /// * `text3` — *(Stax / Flex / Apex P only)* Tertiary text line.
+    /// * `text3` — *(touchscreen devices only)* Tertiary text line.
     /// * `icon` — Optional glyph displayed alongside the text.
     /// * `on_top` — If `true`, the content is pinned to the top of the page;
     ///   otherwise it is vertically centered.
     /// * `style` — The [`CenteredInfoStyle`] that controls the visual layout.
-    /// * `offset_y` — *(Stax / Flex / Apex P only)* Vertical pixel offset
+    /// * `offset_y` — *(touchscreen devices only)* Vertical pixel offset
     ///   applied to the content.
     pub fn new(
         text1: &str,
         text2: &str,
-        #[cfg(any(
-            ledger_device = "stax",
-            ledger_device = "flex",
-            ledger_device = "apex_p"
-        ))]
-        text3: &str,
+        #[cfg(ledger_touch)] text3: &str,
         icon: Option<&NbglGlyph<'static>>,
         on_top: bool,
         style: CenteredInfoStyle,
-        #[cfg(any(
-            ledger_device = "stax",
-            ledger_device = "flex",
-            ledger_device = "apex_p"
-        ))]
-        offset_y: i16,
+        #[cfg(ledger_touch)] offset_y: i16,
     ) -> CenteredInfo {
         CenteredInfo {
             text1: CString::new(text1).unwrap(),
             text2: CString::new(text2).unwrap(),
-            #[cfg(any(
-                ledger_device = "stax",
-                ledger_device = "flex",
-                ledger_device = "apex_p"
-            ))]
+            #[cfg(ledger_touch)]
             text3: CString::new(text3).unwrap(),
             icon: icon.map(|g| g.into()),
             on_top,
             style,
-            #[cfg(any(
-                ledger_device = "stax",
-                ledger_device = "flex",
-                ledger_device = "apex_p"
-            ))]
+            #[cfg(ledger_touch)]
             offset_y,
         }
     }
@@ -167,11 +121,7 @@ impl From<&CenteredInfo> for nbgl_contentCenteredInfo_t {
         nbgl_contentCenteredInfo_t {
             text1: info.text1.as_ptr() as *const c_char,
             text2: info.text2.as_ptr() as *const c_char,
-            #[cfg(any(
-                ledger_device = "stax",
-                ledger_device = "flex",
-                ledger_device = "apex_p"
-            ))]
+            #[cfg(ledger_touch)]
             text3: info.text3.as_ptr() as *const c_char,
             icon: info
                 .icon
@@ -179,11 +129,7 @@ impl From<&CenteredInfo> for nbgl_contentCenteredInfo_t {
                 .map_or(core::ptr::null(), |icon| icon as *const nbgl_icon_details_t),
             onTop: info.on_top,
             style: info.style.into(),
-            #[cfg(any(
-                ledger_device = "stax",
-                ledger_device = "flex",
-                ledger_device = "apex_p"
-            ))]
+            #[cfg(ledger_touch)]
             offsetY: info.offset_y,
             ..Default::default()
         }

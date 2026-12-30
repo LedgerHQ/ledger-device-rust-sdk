@@ -80,23 +80,13 @@ impl UxEvent {
         unsafe {
             G_ux_params.ux_id = Self::DelayLock as u8;
             G_ux_params.len = 0;
-            #[cfg(any(
-                ledger_device = "apex_p",
-                ledger_device = "stax",
-                ledger_device = "flex",
-                feature = "nano_nbgl"
-            ))]
+            #[cfg(ledger_nbgl)]
             {
                 G_ux_params.u.lock_delay.delay_ms = delay_ms;
                 // `lock_delay` holds a single u32.
                 G_ux_params.len = core::mem::size_of::<u32>() as _;
             }
-            #[cfg(not(any(
-                ledger_device = "apex_p",
-                ledger_device = "stax",
-                ledger_device = "flex",
-                feature = "nano_nbgl"
-            )))]
+            #[cfg(not(ledger_nbgl))]
             let _ = delay_ms;
 
             os_ux(&raw mut G_ux_params as *mut bolos_ux_params_t);

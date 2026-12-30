@@ -25,14 +25,19 @@ jobs:
       - name: Clone
         uses: actions/checkout@v6
       - name: Cargo doc
+        # Documented for Flex, on its built-in triple with the flags that
+        # `cargo ledger` passes (it has no doc subcommand).
+        env:
+          FLEX_RUSTFLAGS: 'build.rustflags=["-Crelocation-model=ropi-rwpi", "-Clinker=link_wrap.sh", "-Clink-arg=-Tflex_layout.ld", "-Clink-arg=-Tlink.ld", "-Clink-arg=--wrap=__stack_chk_fail", "-Clink-arg=--wrap=__stack_chk_init", "--cfg=ledger_device=\"flex\""]'
         run: |
-          cargo doc -Zunstable-options -Zrustdoc-scrape-examples -p ledger_device_sdk --no-deps --lib
-          echo "<meta http-equiv=\"refresh\" content=\"0; url=ledger_device_sdk\">" > target/flex/doc/index.html
+          cargo doc -Zunstable-options -Zrustdoc-scrape-examples -p ledger_device_sdk --no-deps --lib \
+            --target thumbv8m.main-none-eabi --config "$FLEX_RUSTFLAGS"
+          echo "<meta http-equiv=\"refresh\" content=\"0; url=ledger_device_sdk\">" > target/thumbv8m.main-none-eabi/doc/index.html
       - name: Upload artifact
         if: github.ref == 'refs/heads/master' || github.event_name == 'workflow_dispatch'
         uses: actions/upload-pages-artifact@v4
         with:
-          path: target/flex/doc/
+          path: target/thumbv8m.main-none-eabi/doc/
 
 # deploy to GitHub Pages
   deploy:

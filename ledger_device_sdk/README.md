@@ -28,7 +28,6 @@ Using rustc nightly builds is mandatory as some unstable features are required.
 
 - `rustup default nightly-2026-09-15` (or use the version specified in `rust-toolchain.toml`)
 - `rustup component add rust-src`
-- outside the Docker images, set `RUSTFLAGS=-Zunstable-options`: from nightly-2026-09-15, `rustc` loads the custom target specs only with it (the images add it for you). `RUSTFLAGS` replaces the `rustflags` of your Cargo config, so copy them into it if your app has any.
 - install [Clang](http://releases.llvm.org/download.html).
 - install an [ARM gcc toolchain](https://developer.arm.com/tools-and-software/open-source-software/developer-tools/gnu-toolchain/gnu-rm/downloads)
 
@@ -45,7 +44,7 @@ sudo dnf install clang arm-none-eabi-gcc arm-none-eabi-newlib
 sudo pacman -S clang arm-none-eabi-gcc arm-none-eabi-newlib
 ```
 
-This SDK provides [custom target](https://doc.rust-lang.org/rustc/targets/custom.html) files. One for each supported device.
+Apps are built with the built-in Rust triples `thumbv6m-none-eabi` (Nano X) and `thumbv8m.main-none-eabi` (Nano S+, Stax, Flex, Apex P). [cargo-ledger](https://github.com/LedgerHQ/cargo-ledger) 1.18.0 or later passes the device settings (relocation model, link scripts, `ledger_device` cfg) as rustflags. Custom target specs are no longer supported since `ledger_secure_sdk_sys` 1.20.0.
 
 We also provide a [Docker container](https://github.com/LedgerHQ/ledger-app-builder) to build Rust applications for Ledger devices (recommended for reproducibility):
 
@@ -65,7 +64,7 @@ Using [cargo-ledger](https://github.com/LedgerHQ/cargo-ledger) (recommended):
 # Install cargo-ledger
 cargo install cargo-ledger
 
-# Setup custom targets (one-time)
+# Install the link_wrap.sh linker wrapper (one-time)
 cargo ledger setup
 
 # Build for your target device
@@ -77,42 +76,38 @@ cargo ledger build apex_p      # Apex P
 
 # Build and load to device
 cargo ledger build nanosplus --load
+
+# Lint, check and test with the same target and flags
+cargo ledger clippy stax -- -- -Dwarnings
+cargo ledger check stax
+cargo ledger test stax -- --features <test features> --tests   # runs in Speculos
 ```
 
-Alternatively, using plain cargo:
-
-```bash
-cargo build --release --target=nanox       # Nano X
-cargo build --release --target=nanosplus   # Nano S+
-cargo build --release --target=stax        # Stax
-cargo build --release --target=flex        # Flex
-cargo build --release --target=apex_p      # Apex P
-```
+A plain `cargo build` does not get the device settings: the SDK build scripts
+then stop with an explanation. `RUSTFLAGS`, or a `[target.<triple>]` rustflags
+section in `.cargo/config.toml`, replaces the flags that `cargo ledger` passes:
+put per-device rustflags in `[package.metadata.ledger.<device>] rustflags`
+instead.
 
 ### Device-specific code
 
-The SDK selects its device code with the `ledger_device` cfg (`nanox`,
-`nanosplus`, `stax`, `flex`, `apex_p`). With the custom target specs, its build
-scripts derive it from `target_os`, for the SDK crates only: your app can keep
+Device-specific code is selected with the `ledger_device` cfg (`nanox`,
+`nanosplus`, `stax`, `flex`, `apex_p`), which `cargo ledger` passes. On the
+built-in triples, `target_os` is `none` for every device: never use
 `#[cfg(target_os = "...")]`.
 
-Apps can instead build with the built-in Rust triples (`thumbv6m-none-eabi` for
-Nano X, `thumbv8m.main-none-eabi` for the others), where `target_os` is `none`,
-through a `cargo ledger` that supports it:
+```rust
+#[cfg(ledger_device = "nanox")]
+const MAX_LEN: usize = 256;
+#[cfg(not(ledger_device = "nanox"))]
+const MAX_LEN: usize = 1024;
+```
 
-- set `builtin_target = true` in `[package.metadata.ledger]`;
-- use `#[cfg(ledger_device = "...")]` in the app, and declare it in
-  `[lints.rust] unexpected_cfgs`
-  (`check-cfg = ['cfg(ledger_device, values("apex_p", "stax", "flex", "nanox", "nanosplus"))']`);
-- move per-device rustflags from `[target.<device>]` sections to
-  `[package.metadata.ledger.<device>] rustflags`;
-- for the commands that still use the custom specs without `cargo ledger`
-  (e.g. `cargo clippy --target <device>`), pass the cfg in `.cargo/config.toml`:
+Declare the cfg in your `Cargo.toml` to keep `unexpected_cfgs` quiet:
 
 ```toml
-[target.nanox]
-rustflags = ['--cfg=ledger_device="nanox"']
-# ... one section per device
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(ledger_device, values("apex_p", "stax", "flex", "nanox", "nanosplus"))'] }
 ```
 
 ### App metadata and build variants
@@ -219,12 +214,12 @@ The [`examples/`](examples/) directory contains various demonstrations. Build an
 
 ```bash
 # Touchscreen devices (Stax, Flex, Apex P)
-cargo run --example nbgl_home_and_settings --target stax --release \
-  --features io_new --config examples/config.toml
+cargo ledger build stax -- --example nbgl_home_and_settings --features io_new
+speculos --model stax ../target/stax/release/nbgl_home_and_settings
 
 # Nano devices (S+, X) - requires nano_nbgl feature for NBGL UI
-cargo run --example nbgl_home_and_settings --target nanosplus --release \
-  --features nano_nbgl,io_new --config examples/config.toml
+cargo ledger build nanosplus -- --example nbgl_home_and_settings --features nano_nbgl,io_new
+speculos --model nanosp ../target/nanosplus/release/nbgl_home_and_settings
 
 # View all available examples
 ls examples/*.rs
@@ -233,7 +228,7 @@ ls examples/*.rs
 **Note**: every example except `tlv_generic` declares `required-features = ["io_new"]`, so `--features io_new` is mandatory. Without it cargo refuses to build the target:
 `error: target ... requires the features: io_new`.
 
-**Note**: Running examples requires Speculos emulator. The `config.toml` automatically invokes Speculos as the target runner.
+**Note**: Running examples requires the Speculos emulator. `cargo ledger build` puts the example ELF, with its `.hex` and `.apdu`, in `target/<device>/release/`.
 
 ## Contributing
 

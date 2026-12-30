@@ -5,6 +5,46 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.48.3] - 2026-12-10
+
+### Changed
+- The SDK's own code is selected with capability cfgs set by its build script
+  (`ledger_nano`, `ledger_touch`, `ledger_nbgl`, `ledger_ble`) instead of lists
+  of devices. Nothing changes for apps, which keep using `ledger_device`, and
+  the binaries are the same.
+
+## [1.48.2] - 2026-12-09
+
+### Changed
+- Uses `ledger_secure_sdk_sys` 1.20.1.
+
+## [1.48.1] - 2026-12-08
+
+### Changed
+- Check STRUCTURE_TYPE == 0x90 in Token Dynamic Descriptor 
+
+## [1.48.0] - 2026-12-07
+
+### Removed
+- Builds with the custom target specs: the build script no longer derives the
+  `ledger_device` cfg from `target_os`, and fails with an explanation when the
+  cfg is missing. Build with `cargo ledger` 1.18.0 or later, which uses the
+  built-in triples (see "Building your app" in the README); apps must select
+  their device code with `#[cfg(ledger_device = "...")]`.
+- `.cargo/config.toml` and `examples/config.toml` runners for the custom
+  targets. Examples are built with `cargo ledger build <device> -- --example
+  <name>` and run with Speculos; unit tests run with `cargo ledger test`.
+
+### Changed
+- Uses `ledger_secure_sdk_sys` 1.20.0.
+
+## [1.47.1] - 2026-11-30
+
+### Fixed
+- Uses `include_gif` 1.3.4: NBGL glyphs get the bpp and grey levels the C SDK's
+  icon2glyph.py gives them. Images with 1, 5 to 8 or 256 colors no longer make
+  `include_gif!` panic, and 3 or 4 color images use the full grey range.
+
 ## [1.47.0] - 2026-11-26
 
 ### Added

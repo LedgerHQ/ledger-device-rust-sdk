@@ -27,7 +27,7 @@ Docker images are available and shall be used to build and test Rust application
 | ---- | ----- | ----------- |
 | Rust nightly-2026-09-15 toolchain | :white_check_mark: | :white_check_mark: |
 | cargo-ledger | :white_check_mark: | :white_check_mark: |
-| Rust Ledger devices custom targets | :white_check_mark: | :white_check_mark: |
+| cargo-ledger and `link_wrap.sh` | :white_check_mark: | :white_check_mark: |
 | ARM & LLVM toolchains | :white_check_mark: | :white_check_mark: |
 | [Speculos](https://github.com/LedgerHQ/speculos) | :x: | :white_check_mark: |
 | [Ragger](https://github.com/LedgerHQ/ragger)  | :x: | :white_check_mark: |
@@ -45,13 +45,12 @@ docker run --rm -v "$(pwd):/app" \
   ghcr.io/ledgerhq/ledger-app-builder/ledger-app-builder:latest \
   cargo ledger build stax
 
-# Run examples with Speculos (dev-tools image)
-# Run from the crate directory: the workspace root is a virtual manifest, and
-# examples/config.toml is what wires Speculos in as the target runner.
+# Build an example and run it with Speculos (dev-tools image), from the crate
+# directory: the workspace root is a virtual manifest.
 docker run --rm -v "$(pwd):/app" -w /app/ledger_device_sdk \
   ghcr.io/ledgerhq/ledger-app-builder/ledger-app-dev-tools:latest \
-  cargo run --example nbgl_home_and_settings --target stax --release \
-    --features io_new --config examples/config.toml
+  sh -c "cargo ledger build stax -- --example nbgl_home_and_settings --features io_new && \
+    speculos --model stax ../target/stax/release/nbgl_home_and_settings"
 ```
 
 ## Getting Started

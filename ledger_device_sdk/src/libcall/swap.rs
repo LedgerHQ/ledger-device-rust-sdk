@@ -25,12 +25,7 @@
 //! it means the app is being called as a library. You should then use `libcall::get_command`
 //! to determine the action and call the appropriate helper from this module.
 
-#[cfg(any(
-    ledger_device = "stax",
-    ledger_device = "flex",
-    ledger_device = "apex_p",
-    feature = "nano_nbgl"
-))]
+#[cfg(ledger_nbgl)]
 use crate::nbgl::NbglSpinner;
 use ledger_secure_sdk_sys::{
     MAX_PRINTABLE_AMOUNT_SIZE, check_address_parameters_t, create_transaction_parameters_t,
@@ -713,12 +708,7 @@ pub fn sign_tx_params<
         c_boot_std();
     }
 
-    #[cfg(any(
-        ledger_device = "stax",
-        ledger_device = "flex",
-        ledger_device = "apex_p",
-        feature = "nano_nbgl"
-    ))]
+    #[cfg(ledger_nbgl)]
     NbglSpinner::new().show("Signing");
 
     create_tx_params

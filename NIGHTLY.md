@@ -3,15 +3,13 @@
 This SDK **cannot be built on stable Rust** and is not expected to be for the
 foreseeable future. The dependence on nightly is structural, not incidental:
 
-- **Custom JSON target specs** (`ledger_secure_sdk_sys/devices/*/*.json`) have no
-  precompiled `core`/`alloc`, so they require `-Z build-std` — nightly only.
-- **`relocation-model: "ropi-rwpi"`** (mandatory for runtime-relocated BOLOS apps)
-  comes from the custom target specs, or from `-Crelocation-model=ropi-rwpi`
-  with a built-in triple; either way `core`/`alloc` must be rebuilt with it,
-  which also requires `-Z build-std`.
-- The device matrix is selected with the **`ledger_device` cfg**. The build
-  scripts derive it from the custom specs' `target_os`; with a built-in triple
-  (`target_os = "none"`), `cargo ledger` passes it.
+- Apps build with the built-in triples `thumbv6m-none-eabi` (Nano X) and
+  `thumbv8m.main-none-eabi` (other devices), with the device settings passed
+  as rustflags by `cargo ledger`. **`-Crelocation-model=ropi-rwpi`**
+  (mandatory for runtime-relocated BOLOS apps) means that `core`/`alloc`
+  must be rebuilt with it, which requires `-Z build-std` — nightly only.
+- The device matrix is selected with the **`ledger_device` cfg**, which
+  `cargo ledger` passes (`target_os` is `none` on the built-in triples).
 - Several **`#![feature(...)]`** gates (`custom_test_frameworks`,
   `const_option_ops`, `const_trait_impl`) are not stable.
 
@@ -52,19 +50,10 @@ adapted.
 **Build system / flags**
 - `-Z build-std = ["core", "alloc"]`, `build-std-features = ["compiler-builtins-mem"]`
   (`.cargo/config.toml`)
-- Custom JSON target specs (`devices/*/*.json`)
-- `relocation-model: "ropi-rwpi"`
-- `-Zunstable-options`: since nightly-2026-09, `rustc` refuses custom JSON
-  target specs without it. The `ledger-app-builder` images pass it through a
-  `rustc` wrapper (`ledger-rustc-wrapper`, only for the Ledger targets), the
-  canaries set `RUSTFLAGS=-Zunstable-options`, and builds outside the images
-  need it too. Note that `RUSTFLAGS` replaces the `rustflags` of the Cargo
-  config, including the apps' own.
-- `compiler_builtins` target detection: some of its code paths are chosen
-  from the target **name** (e.g. Thumb-1 code for names starting with
-  `thumbv6m`). Our custom names do not match, so `nanox` (ARMv6-M) can get
-  code it cannot run or assemble (rust-lang/compiler-builtins#1374, from
-  nightly-2026-09-16).
+- `-Crelocation-model=ropi-rwpi` on the built-in triples (passed by
+  `cargo ledger`, with the device link scripts and the `ledger_device` cfg).
+  Note that `RUSTFLAGS` replaces these flags; the build scripts then stop
+  with an explanation.
 - `rust-src` component (prerequisite for `build-std`)
 
 **Language feature gates** (`ledger_device_sdk/src/lib.rs`)

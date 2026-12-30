@@ -120,7 +120,7 @@ fn generate_install_parameters() {
             "nanox" | "stax" | "flex" | "apex_p" => {
                 format!("0x{:x}", base | APPLICATION_FLAG_BOLOS_SETTINGS)
             }
-            other => panic!("Unsupported device target_os: {other:?}"),
+            other => panic!("Unsupported device: {other:?}"),
         };
 
         println!("cargo:rustc-env=APP_FLAGS={}", app_flags);
@@ -451,30 +451,67 @@ fn resolve_variant() -> Option<String> {
     selected.map(|i| i.to_string())
 }
 
-/// Device being built for: the `ledger_device` cfg passed with a built-in
-/// triple, or the `target_os` of the custom target spec.
+/// Device being built for: the `ledger_device` cfg, which `cargo ledger`
+/// passes with the built-in triple of the device.
 fn ledger_device() -> String {
     if let Ok(device) = env::var("CARGO_CFG_LEDGER_DEVICE") {
         return device;
     }
     let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
-    assert!(
-        target_os != "none",
-        "building for a built-in triple without the `ledger_device` cfg \
-         (cargo ledger passes it in build.rustflags, which RUSTFLAGS or a \
-         [target.<triple>] or [target.'cfg(..)'] rustflags section replaces: \
-         unset RUSTFLAGS, and move such sections to \
-         [package.metadata.ledger.<device>] rustflags)"
+    if target_os != "none" {
+        panic!(
+            "building for target_os `{target_os}`: custom target specs are no \
+             longer supported. Build with `cargo ledger build|clippy|check|test \
+             <device>` (cargo-ledger 1.18.0 or later), which uses the built-in \
+             triples thumbv6m-none-eabi (Nano X) and thumbv8m.main-none-eabi \
+             (other devices)"
+        );
+    }
+    panic!(
+        "building without the `ledger_device` cfg (cargo ledger passes it in \
+         build.rustflags, which RUSTFLAGS or a [target.<triple>] or \
+         [target.'cfg(..)'] rustflags section replaces: unset RUSTFLAGS, and \
+         move such sections to [package.metadata.ledger.<device>] rustflags)"
     );
-    target_os
+}
+
+/// Capabilities of the device, as cfgs for the code of this crate, so that a
+/// new device is classified here instead of being added to every
+/// `ledger_device` list:
+/// - `ledger_nano`: button devices (Nano X, Nano S Plus).
+/// - `ledger_touch`: touchscreen devices.
+/// - `ledger_nbgl`: the NBGL graphics stack is used, which touchscreen devices
+///   always do, and Nano devices with the `nano_nbgl` feature.
+/// - `ledger_ble`: Bluetooth devices.
+///
+/// Apps do not get them: they keep using `ledger_device`.
+fn emit_capability_cfgs(device: &str) {
+    let (touch, ble) = match device {
+        "nanox" => (false, true),
+        "nanosplus" => (false, false),
+        "stax" | "flex" | "apex_p" => (true, true),
+        other => panic!("Unsupported device: {other:?}"),
+    };
+    let nbgl = touch || env::var_os("CARGO_FEATURE_NANO_NBGL").is_some();
+    for (cfg, enabled) in [
+        ("ledger_nano", !touch),
+        ("ledger_touch", touch),
+        ("ledger_nbgl", nbgl),
+        ("ledger_ble", ble),
+    ] {
+        println!("cargo::rustc-check-cfg=cfg({cfg})");
+        if enabled {
+            println!("cargo::rustc-cfg={cfg}");
+        }
+    }
 }
 
 fn main() {
     println!("cargo:rerun-if-changed=Cargo.toml");
-    // The `ledger_device` cfg: derived from target_os with a custom target
-    // spec. Emitted even when rustflags already set it, as rustdoc gets
-    // rustdocflags instead and would otherwise build without it.
+    // The `ledger_device` cfg. Emitted even when rustflags already set it, as
+    // rustdoc gets rustdocflags instead and would otherwise build without it.
     println!("cargo:rustc-cfg=ledger_device=\"{}\"", ledger_device());
+    emit_capability_cfgs(&ledger_device());
     // App selection and C SDK location (see `select_app_package` and
     // `resolve_c_sdk_path`). Variant features need no directive: Cargo reruns
     // the build script when the crate's features change.
